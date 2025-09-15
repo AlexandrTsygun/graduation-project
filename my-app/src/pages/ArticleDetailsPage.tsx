@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { type RootState, type AppDispatch } from '../store';
 import { fetchArticleById } from '../store/articles/articlesThunks';
+import Header from '../components/Header/Header';
 import './ArticleDetailsPage.scss';
 
 function ArticleDetailsPage() {
@@ -11,7 +12,7 @@ function ArticleDetailsPage() {
   const navigate = useNavigate();
   const { selected, isLoading, error } = useSelector((state: RootState) => state.articles);
   const [searchQuery, setSearchQuery] = useState('');
-
+  const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -19,16 +20,29 @@ function ArticleDetailsPage() {
     }
   }, [dispatch, id]);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
       navigate(`/?search=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
 
-  if (!selected) {
+  const handleSearchChange = (query: string) => {
+    setSearchQuery(query);
+  };
+
+  if (isLoading) return <div className="loading">Загрузка статьи...</div>;
+  if (error) return <div className="error">Ошибка: {error}</div>;
+
+  if (!selected && !isLoading) {
     return (
       <div className="container">
+        <Header
+          searchQuery={searchQuery}
+          onSearchChange={handleSearchChange}
+          onSearchSubmit={handleSearchSubmit}
+          showTitle={false}
+        />
         <div className="notFound">
           <p>Блог не найден</p>
           <Link to="/">На главную</Link>
@@ -37,72 +51,49 @@ function ArticleDetailsPage() {
     );
   }
 
-  if (isLoading) return <div className="loading">Загрузка статьи...</div>;
-  if (error) return <div className="error">Ошибка: {error}</div>;
-
   return (
     <div className="container">
-      <div className="page-header">
-        <div className="header-top">
-
-          <div className="logo-container">
-            <img src="/img/Union.svg" alt="Logo" className="logo-image" />
-            <Link to="/" className="logo-link">
-              <span className="logo">MetaBlog</span>
-            </Link>
-          </div>
-
-          <form className="search-form" onSubmit={handleSearch}>
-            <input
-              type="text"
-              placeholder="Search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="search-input"
-            />
-            <button type="submit" className="search-button">🔍</button>
-          </form>
-        </div>
-      </div>
+      <Header
+        searchQuery={searchQuery}
+        onSearchChange={handleSearchChange}
+        onSearchSubmit={handleSearchSubmit}
+        showTitle={false}
+      />
 
       <div className="container-details__page">
-
-        <h1 className="title">{selected.title}</h1>
+        <h1 className="title">{selected?.title}</h1>
 
         <div className="article-meta">
-          <span className="author">{selected.news_site || 'Автор неизвестен'}</span>
+          <span className="author">{selected?.news_site || 'Автор неизвестен'}</span>
           <span className="date">
-            {selected.published_at ? new Date(selected.published_at).toLocaleDateString() : 'Дата неизвестна'}
+            {selected?.published_at ? new Date(selected.published_at).toLocaleDateString() : 'Дата неизвестна'}
           </span>
         </div>
 
-        {selected.image_url && (
+        {selected?.image_url && !imageError ? (
           <img
             src={selected.image_url}
             alt={selected.title}
             className="image"
+            onError={() => setImageError(true)}
           />
+        ) : (
+          <div className="image-placeholder">📷</div>
         )}
 
-        <p className="summary">{selected.summary || 'Информация недоступна'}</p>
+        <p className="summary">{selected?.summary || 'Информация недоступна'}</p>
 
         <a
-          href={selected.url}
+          href={selected?.url}
           className="backButton"
           target="_blank"
           rel="noopener noreferrer"
         >
           Go to site
         </a>
-
       </div>
     </div>
   );
 }
 
 export default ArticleDetailsPage;
-
-
-
-
-

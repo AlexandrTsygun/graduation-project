@@ -1,30 +1,42 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { type RootState, type AppDispatch } from '../store';
-import { fetchArticles } from '../store/articles/articlesThunks';
+import { fetchArticles, fetchMoreArticles } from '../store/articles/articlesThunks';
 import ArticleCard from '../components/ArticleCard/ArticleCard';
+import Header from '../components/Header/Header';
 import './ArticlesListPage.scss';
 
 function ArticlesListPage() {
   const dispatch = useDispatch<AppDispatch>();
-  const { list, isLoading, error } = useSelector((state: RootState) => state.articles);
+  const { list, isLoading, error, count, next, previous } = useSelector((state: RootState) => state.articles);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [currentPage, setCurrentPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [sortBy, setSortBy] = useState('newest');
-  const [updateFilter, setUpdateFilter] = useState('recent');
+  const [updateFilter, setUpdateFilter] = useState('all');
   const itemsPerPage = 9;
 
+  const ordering = sortBy === 'newest' ? '-published_at' : 'published_at';
+
   useEffect(() => {
-    dispatch(fetchArticles());
-  }, [dispatch]);
+    const offset = (currentPage - 1) * itemsPerPage;
+
+    dispatch(fetchArticles({
+      limit: itemsPerPage,
+      offset,
+      ordering,
+      search: searchQuery || undefined,
+      updatedSince: updateFilter !== 'all' ? updateFilter : undefined
+    }));
+  }, [dispatch, currentPage, ordering, searchQuery, updateFilter]);
 
   useEffect(() => {
     const search = searchParams.get('search');
     if (search) {
       setSearchQuery(search);
+      setCurrentPage(1);
     }
   }, [searchParams]);
 
@@ -34,26 +46,7 @@ function ArticlesListPage() {
     setCurrentPage(1);
   };
 
-  const filteredArticles = list
-    .filter(article => article.title.toLowerCase().includes(searchQuery.toLowerCase()))
-    .sort((a, b) => sortBy === 'newest'
-      ? new Date(b.published_at).getTime() - new Date(a.published_at).getTime()
-      : new Date(a.published_at).getTime() - new Date(b.published_at).getTime()
-    )
-    .filter(article => {
-      const daysAgo = (Date.now() - new Date(article.published_at).getTime()) / (1000 * 60 * 60 * 24);
-      return updateFilter === 'recent' ? daysAgo <= 30 : daysAgo > 30;
-    });
-
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = filteredArticles.slice(indexOfFirstItem, indexOfLastItem);
-  const totalPages = Math.ceil(filteredArticles.length / itemsPerPage);
-
-  const nextPage = () => currentPage < totalPages && setCurrentPage(currentPage + 1);
-  const prevPage = () => currentPage > 1 && setCurrentPage(currentPage - 1);
-
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setCurrentPage(1);
     if (searchQuery.trim()) {
@@ -63,89 +56,100 @@ function ArticlesListPage() {
     }
   };
 
-  if (isLoading) return <div className="loading">Загрузка...</div>;
-  if (error) return <div className="error">Ошибка: {error}</div>;
+  const handleSearchChange = (query: string) => {
+    setSearchQuery(query);
+  };
+
+  const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setSortBy(e.target.value);
+    setCurrentPage(1);
+  };
+
+  const handleUpdateFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setUpdateFilter(e.target.value);
+    setCurrentPage(1);
+  };
+
+  const nextPage = () => {
+    if (next) {
+      dispatch(fetchMoreArticles(next));
+      setCurrentPage(prev => prev + 1);
+    }
+  };
+
+  const prevPage = () => {
+    if (previous) {
+      dispatch(fetchMoreArticles(previous));
+      setCurrentPage(prev => prev - 1);
+    }
+  };
+
+  const totalPages = Math.ceil(count / itemsPerPage);
 
   return (
     <div className="container">
-      <div className="page-header">
-        <div className="header-top">
-          <div className="logo-container">
-            <img src="/img/Union.svg" alt="Logo" className="logo-image" />
-            <Link
-              to="/"
-              className="logo-link"
-              onClick={handleLogoClick}
-            >
-              <span className="logo">MetaBlog</span>
-            </Link>
-          </div>
+      <Header
+        searchQuery={searchQuery}
+        onSearchChange={handleSearchChange}
+        onSearchSubmit={handleSearchSubmit}
+        onLogoClick={handleLogoClick}
+      />
 
-          <form className="search-form" onSubmit={handleSearch}>
-            <input className="search-input"
-              type="text"
-              placeholder="Search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <button type="submit" className="search-button">🔍</button>
-          </form>
+      <div className="filters">
+        <div className="filter-group">
+          <select value={sortBy} onChange={handleSortChange}>
+            <option value="newest">Сначала новые</option>
+            <option value="oldest">Сначала старые</option>
+          </select>
         </div>
 
-        <h1 className="title-blog">News Blog</h1>
-
-        <div className="filters">
-          <div className="filter-group">
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="newest">Сначала новые</option>
-              <option value="oldest">Сначала старые</option>
-            </select>
-          </div>
-
-          <div className="filter-group">
-            <select value={updateFilter} onChange={(e) => setUpdateFilter(e.target.value)}>
-              <option value="recent">Недавно обновленные</option>
-              <option value="old">Давно обновленные</option>
-            </select>
-          </div>
+        <div className="filter-group">
+          <select value={updateFilter} onChange={handleUpdateFilterChange}>
+            <option value="recent">Недавно обновленные</option>
+            <option value="old">Давно обновленные</option>
+          </select>
         </div>
       </div>
 
-      {filteredArticles.length === 0 && searchQuery && (
+      {isLoading && <div className="loading">Загрузка...</div>}
+
+      {!isLoading && list.length === 0 && searchQuery && (
         <div className="no-results">
           <p>По запросу "{searchQuery}" ничего не найдено</p>
         </div>
       )}
 
-      {filteredArticles.length === 0 && !searchQuery && (
+      {!isLoading && list.length === 0 && !searchQuery && (
         <div className="no-results">
           <p>Статьи не найдены</p>
         </div>
       )}
 
-      {filteredArticles.length > 0 && (
+      {!isLoading && list.length > 0 && (
         <>
           <div className="grid">
-            {currentItems.map((article) => (
+            {list.map((article) => (
               <ArticleCard key={article.id} article={article} />
             ))}
           </div>
 
-          {filteredArticles.length > itemsPerPage && (
+          {count > itemsPerPage && (
             <div className="pagination">
-              <button onClick={prevPage} disabled={currentPage === 1}>Load Prev</button>
-              <span>{currentPage} / {totalPages}</span>
-              <button onClick={nextPage} disabled={currentPage === totalPages}>Load Next</button>
+              <button onClick={prevPage} disabled={!previous || isLoading}>
+                {isLoading ? 'Загрузка...' : 'Назад'}
+              </button>
+              <span> {currentPage} из {totalPages}</span>
+              <button onClick={nextPage} disabled={!next || isLoading}>
+                {isLoading ? 'Загрузка...' : 'Вперед'}
+              </button>
             </div>
           )}
         </>
       )}
+
+      {error && <div className="error">Ошибка: {error}</div>}
     </div>
   );
 }
 
 export default ArticlesListPage;
-
-
-
-
